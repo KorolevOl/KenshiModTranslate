@@ -71,11 +71,9 @@ class TestScratchDir(unittest.TestCase):
     def test_bare_drive_never_produces_drive_relative_join(self):
         # os.path.join("T:", ".overlay_x") == "T:.overlay_x" — drive-relative,
         # на машине без T: это WinError 3. scratch_dir обязан возвращать корень диска.
-        for src in ({"paths": {"scratch": "T:"}},):
-            base = kp.scratch_dir(src)
-            self.assertTrue(base.endswith(os.sep), base)
-            joined = os.path.join(base, ".overlay_x")
-            self.assertEqual(joined, "T:" + os.sep + ".overlay_x")
+        base = kp.scratch_dir({"paths": {"scratch": "T:"}})
+        self.assertTrue(base.endswith(os.sep), base)
+        self.assertEqual(os.path.join(base, ".overlay_x"), "T:" + os.sep + ".overlay_x")
         os.environ["KMT_TMPDIR"] = "T:"
         self.assertEqual(kp.scratch_dir({}), "T:" + os.sep)
 
@@ -96,23 +94,32 @@ class TestScratchDir(unittest.TestCase):
 
 
 class TestConsumers(unittest.TestCase):
-    """Потребители scratch обязаны использовать kmt_paths, без литералов T:."""
+    """Потребители scratch обязаны использовать kmt_paths, без литералов диска T:."""
+
+    def setUp(self):
+        self._saved_env = os.environ.pop("KMT_TMPDIR", None)
+
+    def tearDown(self):
+        os.environ.pop("KMT_TMPDIR", None)
+        if self._saved_env is not None:
+            os.environ["KMT_TMPDIR"] = self._saved_env
 
     def test_overlay_tscratch_uses_scratch_dir(self):
         import overlay
-        self.assertEqual(_norm(overlay.TSCRATCH), _norm(os.path.join(kp._HERE, "state", "tmp")))
+        self.assertEqual(_norm(overlay.TSCRATCH), _norm(kp.scratch_dir(overlay.CFG)))
 
     def test_no_hardcoded_drive_letters_in_runtime_sources(self):
-        root = kp._HERE
+        # Литерал диска T: в коде запрещён целиком (исторический RAM-диск сборки).
+        import glob
+        import re
+        pattern = re.compile(r"""["'][Tt]:""")
         offenders = []
-        for name in ("overlay.py", "translate_mods.py", "sanitize_caches.py", "kmt_paths.py"):
-            path = os.path.join(root, name)
+        for path in sorted(glob.glob(os.path.join(kp._HERE, "*.py"))):
             with open(path, encoding="utf-8") as f:
                 for i, line in enumerate(f, 1):
                     code = line.split("#", 1)[0]
-                    if any(('%s:' % d) in code or (r"%s:\\" % d) in code or ("r\"%s:" % d) in code or ("'%s:" % d) in code
-                           for d in "T"):  # диск T: — исторический RAM-диск сборки
-                        offenders.append("%s:%d %s" % (name, i, line.strip()))
+                    if pattern.search(code):
+                        offenders.append("%s:%d %s" % (os.path.basename(path), i, line.strip()))
         self.assertEqual(offenders, [])
 
 
