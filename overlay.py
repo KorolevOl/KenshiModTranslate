@@ -57,8 +57,8 @@ run_cli  = lambda args, timeout=180: cli.run(args, timeout)
 
 
 def backup_list(tag):
-    """Бэкап __mods.list РЯДОМ С ИГРОЙ (kenshi\\data\). T: это RAM-диск —
-    на нём бэкап ненадёжен (перезагрузка = утрата)."""
+    """Бэкап __mods.list РЯДОМ С ИГРОЙ (kenshi\\data\\) — на системном диске,
+    чтобы пережить перезагрузку (RAM-диск для бэкапа ненадёжен)."""
     ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     bak = "__mods.list.%s.%s.bak" % (ts, tag)
     shutil.copy2(MODS_LIST, os.path.join(os.path.dirname(MODS_LIST), bak))
