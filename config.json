@@ -6,7 +6,8 @@
     "workshop": "E:\\SteamLibrary\\steamapps\\workshop\\content\\233860",
     "dotnet": "../dotnet9/dotnet.exe",
     "modtranslate_cli": "bin/Release/net9.0-windows/kenshi-modtranslate.dll",
-    "state": "state"
+    "state": "state",
+    "scratch": "state/tmp"
   },
   "llm": {
     "base_url": "http://localhost:11234/v1",
