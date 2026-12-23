@@ -44,7 +44,7 @@ MODS_LIST  = os.path.join(GAME, "data", "__mods.list")
 # data\\mods.cfg (строки вида "<Имя>.mod", CRLF). __mods.list — это авто-каталог
 # Workshop ("disabled appear only in _mods.list", Steam) — туда вставать мало.
 MODS_CFG   = os.path.join(GAME, "data", "mods.cfg")
-TSCRATCH   = r"T:"
+TSCRATCH   = kmt_paths.scratch_dir(CFG)  # рабочая зона сборки оверлеев (config: paths.scratch, env KMT_TMPDIR)
 
 
 # --- re-export из cli.py (единый источник, дубли убраны 2026-09-24) ---

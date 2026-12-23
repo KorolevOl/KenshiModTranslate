@@ -43,7 +43,7 @@ GAME     = _resolve(P["game"])
 DOTNET   = _resolve(P["dotnet"])
 CLI      = _resolve(P["modtranslate_cli"])
 STATE    = _resolve(P["state"])
-TMP      = os.environ.get("KMT_TMPDIR", r"T:\kmt_sanitize_tmp")
+TMP      = os.path.join(kmt_paths.scratch_dir(CFG), "kmt_sanitize_tmp")
 os.makedirs(TMP, exist_ok=True)
 
 

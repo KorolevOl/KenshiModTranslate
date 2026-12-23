@@ -119,7 +119,8 @@ INTERACTIVE = bool(T.get("interactive_select", True))
 INPLACE  = "--in-place" in sys.argv or bool(T.get("inplace", False))
 NO_OVERLAY = "--no-overlay" in sys.argv
 # 2026-09-24: бэкапы (__mods.list, старые версии оверлеев) — РЯДОМ С ИГРОЙ,
-# а НЕ на T: (RAM-диск: перезагрузка = утрата). T: — только рабочая зона (work/).
+# а не в scratch (одноразовая рабочая зона: paths.scratch / env KMT_TMPDIR,
+# по умолчанию state/tmp — перезагрузка не страшна, но и хранить там нечего).
 # 2026-09-23: точечный перевод — только выбранные строки, без полного пере-перевода.
 # --lines "1,5-10,42" — номера строк в .translate.csv (1-based, как в Excel)
 # --text "фраза" (можно несколько) — частичное совпадение в "original", регистр не учитывается
@@ -176,6 +177,15 @@ if PRE_FILTER_ENABLED:
 # НЕ переводится и не ищется: это реклама мода, а не игровой текст.
 import game_localization as glz
 glz.configure(_PRE_PO_PATHS)
+# 2026-10-04: подключает «живые» display-labels (не пустой msgstr в .по) в
+# validate_translation — CAMPING/TRAINING/FOOD → переводимые, не identifier.
+# Без этого вызова is_identifier() не знает контекст .по и ложно-отсекает
+# живые ВСЁ-КАПС слова (CAMPING→identifier→отбрасывается из кэша).
+if _PRE_PO_PATHS:
+    try:
+        glz.po_display_labels()  # side-effect: set_po_display_labels(vt)
+    except Exception:
+        pass
 IGNORE_MOD_DESC = bool(T.get("ignore_mod_description", True))
 
 GAME_SKIP = set()    # {str(entry.i)} — строки, не в кэш/CSV/LLM/оверлей
@@ -203,26 +213,33 @@ def _in_game_skip(i):
 
 
 def prune_ignored_rows(entries, done_map):
-    """2026-09-24: УБИРАЕТ из done_map строки, которые НАДО игнорировать:
-    (а) запись локализует сама игра (её (objectID, owner) ∈ #: ссылки .po);
-    (б) строка = описание самого МОДА (key=='description', без recordID),
-        если включён ignore_mod_description (default ON).
-    Возвращает число удалённых. Помечает игнорируемые в GAME_SKIP —
-    экспорт CSV/keepOnly/oверлей будут их видеть и пропускать.
-    Вызывается в translate_one — ДО выбора NO_LLM и LLM-веток —
-    чтобы resume-кэш и кэш после LLM были одним и тем же.
+    """2026-09-24 (продолж. 2026-10-04 v2): ЧИСТИТ done_map:
+    (а) строки, которые НАДО игнорировать (should_translate=False) →
+        GAME_SKIP + delete from done_map;
+    (б) строки, которые НУЖНО перевести (should_translate=True), но
+        их текущее значение в done_map — None/"" (пустое) → УДАЛЯЕМ из
+        done_map, чтобы строка попала в todo и была переведена заново.
+        Это чинит «пустые строки в кэше из прошлых прогонов с v1 blanket
+        structural skip» (building category=CAMPING → RU=None).
+    Возвращает число удалённых. Вызывается ДО расчёта todo.
     """
     removed = 0
     for e in entries:
         i = str(e.get("i"))
-        # 2026-10-03: через should_translate — override (не-ванильный owner в .po)
-        # НЕ попадает в GAME_SKIP, т.к. мод грузится после локали.
-        ignore = not glz.should_translate(e, ignore_mod_description=IGNORE_MOD_DESC)
-        if not ignore:
-            continue
-        GAME_SKIP.add(i)
-        if done_map.pop(i, None) is not None:
-            removed += 1
+        should = glz.should_translate(e, ignore_mod_description=IGNORE_MOD_DESC)
+        if not should:
+            # игнорируем: в GAME_SKIP, удаляем из done_map
+            GAME_SKIP.add(i)
+            if i in done_map:
+                done_map.pop(i)
+                removed += 1
+        else:
+            # переводим: но если значение пустое — чиним (ушли в todo)
+            if i in done_map:
+                cur = done_map[i]
+                if cur is None or (isinstance(cur, str) and not cur.strip()):
+                    done_map.pop(i)
+                    removed += 1
     return removed
 
 
@@ -1433,7 +1450,7 @@ def translate_one(m, index, total_mods, ctx, drop_ids=None, todo_scope=None):
             # id 2916012529 и др.) — game поднимала чужой поверх наших,
             # строки из чужого непереведённого перевода "просвечивали" (Dried Prime Meat).
             ru_name = modbase + " AI-RUS"
-            work = os.path.join(r"T:", ".overlay_%s" % m["name"])
+            work = os.path.join(kmt_paths.scratch_dir(CFG), ".overlay_%s" % m["name"])
             out_mod = os.path.join(work, ru_name + ".mod")
             vjson = os.path.join(work, "v.json")
             os.makedirs(work, exist_ok=True)
@@ -1461,7 +1478,7 @@ def translate_one(m, index, total_mods, ctx, drop_ids=None, todo_scope=None):
                         _kept_ids.append(_id)
             if _kept_ids:
                 # Обход WinError 206: не передаём 100 КБ+ как аргумент cmd-line — пишем в файл
-                ko_path = "T:/keeponly_%s.json" % modbase
+                ko_path = os.path.join(work, "keeponly.json")
                 with open(ko_path, "w", encoding="utf-8") as _ko:
                     json.dump(_kept_ids, _ko)
                 keep_only_arg = ko_path
